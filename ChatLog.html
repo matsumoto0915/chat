@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f6fa; color: #333; }
+
+/* 認証画面 */
+#auth-screen { display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+.auth-box { background: #fff; padding: 40px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.1); text-align: center; max-width: 400px; width: 90%; }
+.auth-box h2 { margin-bottom: 20px; color: #555; }
+.auth-box input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; margin-bottom: 15px; }
+.auth-box button { width: 100%; padding: 12px; background: #4285f4; color: #fff; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; }
+.auth-box button:hover { background: #3367d6; }
+.auth-error { color: #c5221f; font-size: 14px; margin-bottom: 10px; display: none; }
+
+/* メイン画面 */
+#main-screen { display: none; max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+/* 統計カード */
+.stats { display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+.stat-card { background: #fff; border-radius: 10px; padding: 20px; flex: 1; min-width: 200px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.stat-card .label { font-size: 13px; color: #888; margin-bottom: 4px; }
+.stat-card .value { font-size: 28px; font-weight: bold; color: #333; }
+
+/* コントロール */
+.controls { background: #fff; border-radius: 10px; padding: 15px 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.controls select, .controls input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+.controls input { flex: 1; min-width: 180px; }
+.toggle-label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #555; cursor: pointer; white-space: nowrap; }
+.toggle-label input[type="checkbox"] { width: 16px; height: 16px; }
+.btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; white-space: nowrap; }
+.btn-csv { background: #34a853; color: #fff; }
+.btn-csv:hover { background: #2d8e47; }
+
+/* グラフ */
+.chart-container { background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.chart-container h3 { margin-bottom: 12px; font-size: 15px; color: #555; }
+#daily-chart { width: 100%; height: 200px; }
+
+/* ログテーブル */
+.log-table-wrap { background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); overflow: hidden; }
+.log-table-wrap h3 { padding: 15px 20px 10px; font-size: 15px; color: #555; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #f8f9fa; text-align: left; padding: 10px 15px; font-size: 13px; color: #666; border-bottom: 1px solid #eee; }
+td { padding: 12px 15px; border-bottom: 1px solid #f0f0f0; font-size: 14px; vertical-align: top; }
+tr:hover { background: #fafbfc; }
+.td-time { white-space: nowrap; color: #888; font-size: 13px; width: 140px; }
+.td-q { width: 30%; }
+.td-a { width: 45%; }
+.td-source { width: 80px; text-align: center; }
+.source-tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+.source-faq { background: #e6f4ea; color: #1e7e34; }
+.source-gemini { background: #e8f0fe; color: #1a73e8; }
+.source-unknown { background: #f1f1f1; color: #888; }
+.no-data { text-align: center; padding: 40px; color: #aaa; }
+.log-count { font-size: 13px; color: #888; padding: 0 20px 10px; }
+</style>
+</head>
+<body>
+
+<!-- 認証画面 -->
+<div id="auth-screen">
+  <div class="auth-box">
+    <h2>チャットログ閲覧</h2>
+    <div id="auth-error" class="auth-error">パスワードが違います</div>
+    <input type="password" id="password-input" placeholder="パスワードを入力">
+    <button id="auth-btn">ログイン</button>
+  </div>
+</div>
+
+<!-- メイン画面 -->
+<div id="main-screen">
+  <div class="stats">
+    <div class="stat-card">
+      <div class="label">総チャット回数</div>
+      <div class="value" id="total-count">-</div>
+    </div>
+    <div class="stat-card">
+      <div class="label" id="month-label">今月のチャット回数</div>
+      <div class="value" id="month-count">-</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <select id="month-select"></select>
+    <input type="text" id="search-input" placeholder="キーワード検索...">
+    <label class="toggle-label"><input type="checkbox" id="gemini-toggle"> FAQ未ヒットのみ</label>
+    <button class="btn" id="refresh-btn" style="background:#1a73e8">更新</button>
+    <button class="btn btn-csv" id="csv-btn">CSV ダウンロード</button>
+  </div>
+
+  <div class="chart-container">
+    <h3>日別チャット数</h3>
+    <canvas id="daily-chart"></canvas>
+  </div>
+
+  <div class="log-table-wrap">
+    <h3>チャットログ</h3>
+    <div class="log-count" id="log-count"></div>
+    <table>
+      <thead><tr><th>日時</th><th>質問</th><th>回答</th><th>回答元</th></tr></thead>
+      <tbody id="log-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+var TOKEN = '<?= token ?>';
+var allLogs = [];
+var filteredLogs = [];
+
+// --- 認証 ---
+document.getElementById('auth-btn').onclick = doAuth;
+document.getElementById('password-input').onkeypress = function(e) { if (e.key === 'Enter') doAuth(); };
+
+function doAuth() {
+  var pw = document.getElementById('password-input').value;
+  if (!pw) return;
+  var btn = document.getElementById('auth-btn');
+  btn.disabled = true; btn.textContent = '確認中...';
+  google.script.run.withSuccessHandler(function(ok) {
+    if (ok) {
+      document.getElementById('auth-screen').style.display = 'none';
+      document.getElementById('main-screen').style.display = 'block';
+      loadAnalytics();
+    } else {
+      document.getElementById('auth-error').style.display = 'block';
+      btn.disabled = false; btn.textContent = 'ログイン';
+    }
+  }).withFailureHandler(function() {
+    document.getElementById('auth-error').style.display = 'block';
+    btn.disabled = false; btn.textContent = 'ログイン';
+  }).verifyLogPagePassword(TOKEN, pw);
+}
+
+// --- 分析データ読み込み ---
+function loadAnalytics() {
+  google.script.run.withSuccessHandler(function(data) {
+    if (!data) return;
+    document.getElementById('total-count').textContent = data.totalCount.toLocaleString();
+    document.getElementById('month-count').textContent = data.currentMonthCount.toLocaleString();
+    var sel = document.getElementById('month-select');
+    sel.textContent = '';
+    data.months.forEach(function(m) {
+      var opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m.substring(0, 4) + '年' + parseInt(m.substring(4)) + '月';
+      sel.appendChild(opt);
+    });
+    if (data.months.length > 0) loadLogs(data.months[0]);
+  }).getLogAnalytics(TOKEN);
+}
+
+// --- ログ読み込み ---
+document.getElementById('month-select').onchange = function() { loadLogs(this.value); };
+document.getElementById('refresh-btn').onclick = function() {
+  var sel = document.getElementById('month-select');
+  if (sel.value) loadLogs(sel.value);
+  loadAnalytics();
+};
+
+function loadLogs(yearMonth) {
+  document.getElementById('log-body').textContent = '';
+  document.getElementById('log-count').textContent = '読み込み中...';
+  google.script.run.withSuccessHandler(function(logs) {
+    allLogs = logs || [];
+    applyFilters();
+    drawChart(allLogs, yearMonth);
+  }).getChatLogs(TOKEN, yearMonth);
+}
+
+// --- フィルタリング ---
+document.getElementById('search-input').oninput = applyFilters;
+document.getElementById('gemini-toggle').onchange = applyFilters;
+
+function applyFilters() {
+  var keyword = document.getElementById('search-input').value.toLowerCase();
+  var geminiOnly = document.getElementById('gemini-toggle').checked;
+  filteredLogs = allLogs.filter(function(log) {
+    if (geminiOnly && log.source !== 'gemini') return false;
+    if (keyword && log.question.toLowerCase().indexOf(keyword) === -1 && log.answer.toLowerCase().indexOf(keyword) === -1) return false;
+    return true;
+  });
+  renderTable(filteredLogs);
+}
+
+function renderTable(logs) {
+  var tbody = document.getElementById('log-body');
+  tbody.textContent = '';
+  document.getElementById('log-count').textContent = logs.length + ' 件表示';
+  if (logs.length === 0) {
+    var tr = document.createElement('tr');
+    var td = document.createElement('td');
+    td.colSpan = 4; td.className = 'no-data'; td.textContent = 'チャットログはありません';
+    tr.appendChild(td); tbody.appendChild(tr);
+    return;
+  }
+  logs.forEach(function(log) {
+    var tr = document.createElement('tr');
+    var tdTime = document.createElement('td'); tdTime.className = 'td-time';
+    tdTime.textContent = formatDate(log.timestamp);
+    var tdQ = document.createElement('td'); tdQ.className = 'td-q';
+    tdQ.textContent = log.question;
+    var tdA = document.createElement('td'); tdA.className = 'td-a';
+    tdA.textContent = log.answer;
+    var tdS = document.createElement('td'); tdS.className = 'td-source';
+    var span = document.createElement('span');
+    span.className = 'source-tag source-' + log.source;
+    span.textContent = log.source === 'faq' ? 'FAQ' : log.source === 'gemini' ? 'AI' : '不明';
+    tdS.appendChild(span);
+    tr.appendChild(tdTime); tr.appendChild(tdQ); tr.appendChild(tdA); tr.appendChild(tdS);
+    tbody.appendChild(tr);
+  });
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  return d.getFullYear() + '/' + (d.getMonth()+1) + '/' + d.getDate() + ' ' +
+    String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+}
+
+// --- 日別グラフ ---
+function drawChart(logs, yearMonth) {
+  var canvas = document.getElementById('daily-chart');
+  var ctx = canvas.getContext('2d');
+  canvas.width = canvas.parentElement.clientWidth - 40;
+  canvas.height = 200;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  var year = parseInt(yearMonth.substring(0, 4));
+  var month = parseInt(yearMonth.substring(4)) - 1;
+  var daysInMonth = new Date(year, month + 1, 0).getDate();
+  var counts = {};
+  for (var i = 1; i <= daysInMonth; i++) counts[i] = 0;
+  logs.forEach(function(log) {
+    var d = new Date(log.timestamp);
+    var day = d.getDate();
+    if (counts[day] !== undefined) counts[day]++;
+  });
+
+  var max = Math.max.apply(null, Object.values(counts));
+  if (max === 0) max = 1;
+  var barWidth = Math.max(4, (canvas.width - 60) / daysInMonth - 2);
+  var chartHeight = canvas.height - 40;
+  var offsetX = 40;
+  var offsetY = 10;
+
+  // Y軸
+  ctx.strokeStyle = '#eee'; ctx.lineWidth = 1; ctx.fillStyle = '#aaa'; ctx.font = '11px sans-serif'; ctx.textAlign = 'right';
+  for (var j = 0; j <= 4; j++) {
+    var y = offsetY + chartHeight - (chartHeight / 4) * j;
+    ctx.beginPath(); ctx.moveTo(offsetX, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    ctx.fillText(Math.round(max / 4 * j), offsetX - 5, y + 4);
+  }
+
+  // バー
+  ctx.fillStyle = '#4285f4';
+  for (var d = 1; d <= daysInMonth; d++) {
+    var x = offsetX + (d - 1) * (barWidth + 2);
+    var h = (counts[d] / max) * chartHeight;
+    ctx.fillRect(x, offsetY + chartHeight - h, barWidth, h);
+  }
+
+  // X軸ラベル
+  ctx.fillStyle = '#aaa'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+  for (var d = 1; d <= daysInMonth; d++) {
+    if (d % Math.ceil(daysInMonth / 15) === 0 || d === 1) {
+      var x = offsetX + (d - 1) * (barWidth + 2) + barWidth / 2;
+      ctx.fillText(d, x, canvas.height - 5);
+    }
+  }
+}
+
+// --- CSVエクスポート ---
+document.getElementById('csv-btn').onclick = function() {
+  if (filteredLogs.length === 0) { alert('ダウンロードするデータがありません。'); return; }
+  var bom = '\uFEFF';
+  var csv = bom + '日時,質問,回答,回答元\n';
+  filteredLogs.forEach(function(log) {
+    csv += '"' + formatDate(log.timestamp) + '","' + escapeCsv(log.question) + '","' + escapeCsv(log.answer) + '","' + log.source + '"\n';
+  });
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  var sel = document.getElementById('month-select');
+  a.download = 'chatlog_' + sel.value + '.csv';
+  a.click();
+};
+
+function escapeCsv(str) {
+  return (str || '').replace(/"/g, '""');
+}
+</script>
+</body>
+</html>
